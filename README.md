@@ -64,7 +64,7 @@ for audio), or to a folder you choose. Powered by [yt-dlp](https://github.com/yt
   them per playlist.
 * **Background downloads** — foreground service with a progress notification; tap it to open Downloads, where
   you pause or cancel. Survives leaving the app.
-* **In-app updates** — checks GitHub Releases each time the app opens (or **Settings → Check for updates**) and
+* **In-app updates** — asks clipsave.link for the newest release each time the app opens (or **Settings → Check for updates**), downloads it from GitHub Releases and
   installs the same APK variant you have (arm64-v8a, armeabi-v7a, x86_64 or universal). **Update later** puts a
   version off until the next release.
 * **Pause / resume** — per download, per playlist, or **Pause all / Resume all**; partial files are kept, so
