@@ -6,6 +6,16 @@ All notable changes to ClipSave are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.6] - 2026-11-29
+
+### Changed
+- **Update checks ask clipsave.link instead of GitHub.** GitHub answers only 60 checks an hour for each network,
+  shared by every app on it, so checks often failed. The site reads the newest release from GitHub for everyone
+  and answers from that; the update itself still downloads from GitHub.
+- An update check now sends a random install ID made by the app, the app version, the phone's make, model and
+  Android version, and its language, so clipsave.link can count active installs. Clearing the app's data makes a
+  new ID. The [privacy policy](https://clipsave.link/privacy) lists it.
+
 ## [1.3.5] - 2026-11-08
 
 ### Security

@@ -18,16 +18,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import java.util.zip.ZipFile
 
 sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data object UpToDate : UpdateState
-    /** Couldn't reach GitHub; the app stays usable. */
+    /** Couldn't reach the update server; the app stays usable. */
     data class CheckFailed(val message: String) : UpdateState
 
     /** A newer release the user put off with "Update later"; the app carries on as normal. */
@@ -43,7 +46,9 @@ sealed interface UpdateState {
 data class Release(val version: String, val asset: GithubRelease.Asset)
 
 /**
- * Updates the app from GitHub Releases. Each release ships four APKs (three ABI splits plus a
+ * Updates the app from GitHub Releases. The newest version comes from clipsave.link/api/version, which reads GitHub at
+ * most hourly for everyone, so phones never run into GitHub's per-network limit; the APK itself still downloads from
+ * GitHub. Each release ships four APKs (three ABI splits plus a
  * universal one); we download the same kind that's installed, so a phone on the 60 MB arm64 build
  * never pulls the 200 MB universal one. Android only accepts it if it's signed with the same key.
  */
@@ -74,7 +79,7 @@ class AppUpdater(private val app: Application, private val scope: CoroutineScope
         if (before !is UpdateState.Pending) _state.value = UpdateState.Checking
         scope.launch(Dispatchers.IO) {
             try {
-                val latest = fetchLatest()
+                val latest = fetchLatest(manual)
                 val asset = AppRelease.assetFor(latest, installedVariant)
                 _state.value = when {
                     !AppRelease.isNewer(latest.version, BuildConfig.VERSION_NAME) -> UpdateState.UpToDate
@@ -128,15 +133,36 @@ class AppUpdater(private val app: Application, private val scope: CoroutineScope
         _state.value = UpdateState.Available(s.release, message)
     }
 
-    private fun fetchLatest(): GithubRelease {
+    /**
+     * Asks clipsave.link for the newest release. The request also tells it the install's random ID, the app version
+     * and the kind of phone, which it counts for active installs; its answer uses GitHub's field names.
+     */
+    private fun fetchLatest(manual: Boolean): GithubRelease {
+        val report = buildJsonObject {
+            put("installId", prefs.installId)
+            put("client", "android")
+            put("manual", manual)
+            put("appVersion", BuildConfig.VERSION_NAME)
+            put("variant", installedVariant)
+            put("os", "Android")
+            put("osVersion", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            put("manufacturer", Build.MANUFACTURER)
+            put("model", Build.MODEL)
+            put("device", if (app.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "mobile")
+            put("locale", Locale.getDefault().toLanguageTag())
+        }
         val conn = (URL(LATEST_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 15_000
-            setRequestProperty("Accept", "application/vnd.github+json")
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "ClipSave/${BuildConfig.VERSION_NAME}")
         }
         try {
-            if (conn.responseCode != 200) error("GitHub returned ${conn.responseCode}")
+            conn.outputStream.use { it.write(report.toString().toByteArray()) }
+            if (conn.responseCode != 200) error("Update server returned ${conn.responseCode}")
             return json.decodeFromString(GithubRelease.serializer(), conn.inputStream.bufferedReader().readText())
         } finally {
             conn.disconnect()
@@ -212,7 +238,7 @@ class AppUpdater(private val app: Application, private val scope: CoroutineScope
 
     companion object {
         private const val TAG = "AppUpdater"
-        private const val LATEST_URL = "https://api.github.com/repos/sahedulislamrony/ClipSave/releases/latest"
+        private const val LATEST_URL = "https://clipsave.link/api/version"
     }
 }
 

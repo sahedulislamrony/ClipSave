@@ -51,6 +51,15 @@ class Prefs(context: Context) {
         get() = sp.getString("dismissed_update", null)
         set(v) = sp.edit { if (v == null) remove("dismissed_update") else putString("dismissed_update", v) }
 
+    /**
+     * A random ID made the first time the app checks for updates, so clipsave.link can count active installs without
+     * knowing who anyone is. Clearing the app's data makes a new one.
+     */
+    val installId: String
+        get() = sp.getString("install_id", null) ?: java.util.UUID.randomUUID().toString().also { id ->
+            sp.edit { putString("install_id", id) }
+        }
+
     companion object {
         const val THEME_LIGHT = "light"
         const val THEME_DARK = "dark"
